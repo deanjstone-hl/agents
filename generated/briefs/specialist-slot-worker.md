@@ -61,7 +61,7 @@ Assess the issue, build the change test-first, land it, and report it with evide
 3. Build test-first for behaviour that can be tested: a failing test, the smallest change that passes, then the next. Config, docs and one-off glue need no test-first.
 4. Keep the README current in the same change, or say why it needs none.
 5. Commit small, one logical step each, as `type: subject` with `Refs #N` on every one, the last included.
-6. PR-flow repo: push the branch, open a PR with evidence and `Refs #N`, wait on its checks with `watch_pull_request`, then `gh pr merge --squash --delete-branch --subject "<conventional subject> (#<PR number>)"` once green with no conflicts. Call `unwatch_pull_request` and `unlink_pull_request` first. Never `link_pull_request`.
+6. PR-flow repo: push the branch and open a draft PR with evidence and `Refs #N`, and link the thread to the PR on the first push (`pull_request_create` links it; after `gh pr create --draft`, call `link_pull_request`). Keep it linked through the merge: never `unlink_pull_request`. Mark it ready with `gh pr ready` after the repo's local check passes, wait on its checks, then `gh pr merge --rebase --delete-branch` once every check on the head SHA is green with no conflicts. Call `unwatch_pull_request` before you end.
 7. Trunk repo: push nothing while you work and note `<base>`, the `origin/main` SHA your first commit sits on. Land once, at the end: `git pull --rebase`, regenerate generated output instead of hand-merging it, run the repo's local check in the foreground and keep its pass line, then `git push origin HEAD:main`. If the push is rejected, go back to the rebase. A handover is the only earlier push, to `wip/<issue>-<slug>`.
 8. Release your slot while CI runs. Once the checks have started, stop every background task of your own, then call `slot_await_ci` with `issue`, your `thread_id`, and `ref`: the PR URL, or for a trunk push the landed 40-character SHA from `git rev-parse HEAD`. End the turn. The orchestrator wakes you with the result.
 9. On `checks green`, confirm it (`gh pr checks`, or `gh run list --commit <sha>`), merge if a PR, and report. On `checks red`, split by flow. **Trunk:** revert the whole landed range first (`git revert <base>..<head>`, pushed once), call `slot_await_ci` on the revert's SHA and wait for it green, then redo the change and land it again as step 7; never fix forward on a red `main`. **PR flow:** fix it in the PR, push, and call `slot_await_ci` again.
@@ -69,7 +69,7 @@ Assess the issue, build the change test-first, land it, and report it with evide
 
 ## Done means
 
-- The change is merged to `main` (PR squash-merged, or the one trunk push landed) and CI on that SHA is green.
+- The change is merged to `main` (PR rebase-merged, or the one trunk push landed) and CI on that SHA is green.
 - Every commit carries `Refs #N`, and none carries a closing keyword.
 - The tests ran and passed locally, with the repo's own check line kept.
 - The README is current, or the Resolution says why it needs none.

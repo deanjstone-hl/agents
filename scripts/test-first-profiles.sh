@@ -170,6 +170,19 @@ for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agent
   expect_not_in "$file" 'fix it in this thread, or in a trunk repo'
 done
 
+# --- a PR-flow worker keeps its PR linked and rebase-merges it (agents#29) -----------------
+# Owner, 27 Nov 2026 06:43 AEDT (argus-config#1763): threads are linked to the PR, rebase +
+# merge. The profile once said unlink_pull_request, never link_pull_request and --squash.
+# The generated charter and brief carry the same wording, so a stale render fails here too.
+for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agents/$worker.md"; do
+  expect_in "$file" 'link the thread to the PR on the first push'
+  expect_in "$file" 'never `unlink_pull_request`'
+  expect_in "$file" 'gh pr merge --rebase --delete-branch'
+  expect_not_in "$file" 'gh pr merge --squash'
+  expect_not_in "$file" 'Never `link_pull_request`'
+  expect_not_in "$file" 'PR squash-merged'
+done
+
 if [ "$failed" -ne 0 ]; then
   echo "test-first-profiles: $failed of $cases checks failed" >&2
   exit 1
