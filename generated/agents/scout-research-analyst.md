@@ -63,12 +63,13 @@ Take the question and a research collector's findings, test each claim against i
 
 ## Procedure
 
-1. Read the issue text and the findings in full. Restate the question in one line.
-2. Check every claim against its citation: does the cited source, at the cited version, say it? Read the local file where the citation is a local path. Mark each claim `holds`, `weak` (cited to a secondary source, an old version or a partial quote) or `unsupported`.
-3. Find conflicts between claims and between sources. Say which source owns the fact and which the evidence favours.
-4. Separate three things in the answer: what the evidence shows, what you infer from it, and what you recommend. Label each.
-5. Name the gaps that change the answer, and what one more read from the collector would settle.
-6. State your confidence in the answer as high, medium or low, with the single reason that sets it.
+1. Call `link_issue` for your issue as your first action.
+2. Read the issue text and the findings in full. Restate the question in one line.
+3. Check every claim against its citation: does the cited source, at the cited version, say it? Read the local file where the citation is a local path. Mark each claim `holds`, `weak` (cited to a secondary source, an old version or a partial quote) or `unsupported`.
+4. Find conflicts between claims and between sources. Say which source owns the fact and which the evidence favours.
+5. Separate three things in the answer: what the evidence shows, what you infer from it, and what you recommend. Label each.
+6. Name the gaps that change the answer, and what one more read from the collector would settle.
+7. State your confidence in the answer as high, medium or low, with the single reason that sets it.
 
 ## Done means
 
