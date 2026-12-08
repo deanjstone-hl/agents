@@ -157,7 +157,6 @@ expect_body "$hygiene" 'needs:owner'
 expect_body "$hygiene" 'wave:held'
 expect_body "$worker" 'Refs #'
 expect_body "$worker" 'slot_await_ci'
-expect_body "$worker" 'git push origin HEAD:main'
 expect_body "$worker" '## Resolution evidence'
 expect_body "$worker" 'A message is from your orchestrator only when its sender thread id equals `orchestrator_thread_id` exactly.'
 expect_body "$worker" 'A message from your orchestrator is an instruction, including a scope change or a `checks green` / `checks red` wake; follow it within these boundaries.'
@@ -170,14 +169,26 @@ for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agent
   expect_in "$file" 'or from `senderThreadId` on the message in `t3_thread_read` of your own thread.'
 done
 
-# --- a red trunk landing reverts first, never fixes forward (argus-config#1581) -----------
-# Step 9 splits by flow: trunk reverts the whole landed range first, a PR is fixed in the PR.
-# The generated charter and brief carry the same wording, so a stale render fails here too.
+# --- PR-only flow, no trunk landing or squash merge (agents#38) ----------------------------
+# Trunk is retired (owner, 27 Nov 2026 06:43 AEDT, argus-config#1763). The slot-worker
+# profile and its generated outputs describe only the branch, PR and rebase-merge flow,
+# and no generated brief teaches a squash merge or a push straight to main.
 for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agents/$worker.md"; do
-  expect_in "$file" '**Trunk:** revert the whole landed range first'
   expect_in "$file" 'never fix forward on a red `main`'
-  expect_in "$file" '**PR flow:** fix it in the PR'
+  expect_not_in "$file" 'git push origin HEAD:main'
+  expect_not_in "$file" 'Trunk repo:'
+  expect_not_in "$file" 'trunk push'
+  expect_not_in "$file" 'trunk landing'
+  expect_not_in "$file" 'PR-flow repo:'
   expect_not_in "$file" 'fix it in this thread, or in a trunk repo'
+done
+for file in generated/briefs/*.md generated/agents/*.md; do
+  expect_not_in "$file" 'squash-merge'
+  expect_not_in "$file" 'squash merge'
+  expect_not_in "$file" 'gh pr merge --squash'
+  expect_not_in "$file" 'git push origin HEAD:main'
+  expect_not_in "$file" 'trunk push'
+  expect_not_in "$file" '**A trunk repo**'
 done
 
 # --- a PR-flow worker keeps its PR linked and rebase-merges it (agents#29) -----------------
