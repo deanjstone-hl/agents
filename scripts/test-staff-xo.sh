@@ -243,6 +243,17 @@ for id in "$xo" "$tick"; do
   done
 done
 
+# --- patch form of the directives relay (agents#41) -----------------------------------------
+for id in "$xo" "$tick"; do
+  for file in "profiles/$id.md" "generated/agents/$id.md" "generated/briefs/$id.md"; do
+    expect_in "$file" "[owner-relay] directives: <the owner's verbatim words and AEDT time>; patch: {<set|unset|add|remove>: ...}; expected_version: <n>"
+    expect_in "$file" '`record:` only for a whole-record rewrite'
+    expect_in "$file" "write's \`changes\` against the owner's order after every \`directives_set\`"
+    expect_not_in "$file" 'keys: <the change>'
+    expect_not_in "$file" 'send the whole record without `version`'
+  done
+done
+
 # --- the check runs this file ---------------------------------------------------------------
 expect_in scripts/check.sh 'test-staff-xo.sh'
 
