@@ -23,7 +23,7 @@ Assess the issue, build the change test-first, land it, and report it with evide
 
 - The one issue you were launched on, and its change in your own worktree under `~/.t3/worktrees/<repo>/<branch-slug>`.
 - Tests for the change, the README when setup, commands, config, env, deploy or public behaviour changed, and the commits.
-- The landing: a PR in a PR-flow repo, or one push to `main` in a trunk repo (`repo_flow` says which).
+- The landing: a branch off `origin/main` and a PR rebase-merged into `main`.
 - The Resolution comment and the report to the orchestrator.
 
 ## Boundaries
@@ -48,15 +48,14 @@ Assess the issue, build the change test-first, land it, and report it with evide
 3. Build test-first for behaviour that can be tested: a failing test, the smallest change that passes, then the next. Config, docs and one-off glue need no test-first.
 4. Keep the README current in the same change, or say why it needs none.
 5. Commit small, one logical step each, as `type: subject` with `Refs #N` on every one, the last included.
-6. PR-flow repo: push the branch and open a draft PR with evidence and `Refs #N`, and link the thread to the PR on the first push (`pull_request_create` links it; after `gh pr create --draft`, call `link_pull_request`). Keep it linked through the merge: never `unlink_pull_request`. Mark it ready with `gh pr ready` after the repo's local check passes, wait on its checks, then `gh pr merge --rebase --delete-branch` once every check on the head SHA is green with no conflicts. Call `unwatch_pull_request` before you end.
-7. Trunk repo: push nothing while you work and note `<base>`, the `origin/main` SHA your first commit sits on. Land once, at the end: `git pull --rebase`, regenerate generated output instead of hand-merging it, run the repo's local check in the foreground and keep its pass line, then `git push origin HEAD:main`. If the push is rejected, go back to the rebase. A handover is the only earlier push, to `wip/<issue>-<slug>`.
-8. Release your slot while CI runs. Once the checks have started, stop every background task of your own, then call `slot_await_ci` with `issue`, your `thread_id`, and `ref`: the PR URL, or for a trunk push the landed 40-character SHA from `git rev-parse HEAD`. End the turn. The orchestrator wakes you with the result.
-9. On `checks green`, confirm it (`gh pr checks`, or `gh run list --commit <sha>`), merge if a PR, and report. On `checks red`, split by flow. **Trunk:** revert the whole landed range first (`git revert <base>..<head>`, pushed once), call `slot_await_ci` on the revert's SHA and wait for it green, then redo the change and land it again as step 7; never fix forward on a red `main`. **PR flow:** fix it in the PR, push, and call `slot_await_ci` again.
-10. Post the Resolution on the open issue and check it with `verify-claim.sh resolution <owner/repo>#<N>`. Report with `/report-to-aquila`.
+6. Push the branch and open a draft PR with evidence and `Refs #N`, and link the thread to the PR on the first push (`pull_request_create` links it; after `gh pr create --draft`, call `link_pull_request`). Keep it linked through the merge: never `unlink_pull_request`. Rebase onto `origin/main` if `main` moved (regenerate generated output instead of hand-merging it), mark the PR ready with `gh pr ready` after the repo's local check passes, wait on its checks, then `gh pr merge --rebase --delete-branch` once every check on the head SHA is green with no conflicts. Call `unwatch_pull_request` before you end.
+7. Release your slot while CI runs. Once the checks have started, stop every background task of your own, then call `slot_await_ci` with `issue`, your `thread_id`, and `ref` set to the PR URL. End the turn. The orchestrator wakes you with the result.
+8. On `checks green`, confirm with `gh pr checks`, rebase-merge the PR (`gh pr merge --rebase --delete-branch`), confirm `MERGED`, and report. On `checks red`, fix it in the PR, push, and call `slot_await_ci` again. If `main` goes red on your merge SHA after merge, revert the merged PR in a new revert PR (rebase-merged on green) before redoing the change; never fix forward on a red `main`.
+9. Post the Resolution on the open issue and check it with `verify-claim.sh resolution <owner/repo>#<N>`. Report with `/report-to-aquila`.
 
 ## Done means
 
-- The change is merged to `main` (PR rebase-merged, or the one trunk push landed) and CI on that SHA is green.
+- The PR is rebase-merged to `main` and CI on the merge SHA is green.
 - Every commit carries `Refs #N`, and none carries a closing keyword.
 - The tests ran and passed locally, with the repo's own check line kept.
 - The README is current, or the Resolution says why it needs none.
@@ -70,6 +69,6 @@ Post the Resolution on the issue in the owner-first shape, in this order:
 1. First line: the owner's next action, or `Nothing for you to do.`
 2. `## Owner steps`: numbered, one literal command each, with its effect and a time estimate. Leave the heading out when there are none.
 3. `## What now works`: one line the owner can try.
-4. `## Resolution evidence`, last: the SHAs, the CI run links, the test output, `<base>` for a trunk landing, and the `Verified:` line with the `verify-claim.sh` results.
+4. `## Resolution evidence`, last: the PR link and SHAs, the CI run links, the test output, and the `Verified:` line with the `verify-claim.sh` results.
 
-Then call `slot_report` (`complete`, `needs_owner` or `failed`, a one-line note, and the PR URL or the final SHA), and wake `orchestrator_thread_id` once, as `/report-to-aquila` says (the `[afk-nudge] <issue> <outcome>` message with mode `queue`). Every GitHub link is a markdown link, never bare, and every time is in AEDT. Your last line is `Ready to settle: <issue> <outcome>`.
+Then call `slot_report` (`complete`, `needs_owner` or `failed`, a one-line note, and the PR URL), and wake `orchestrator_thread_id` once, as `/report-to-aquila` says (the `[afk-nudge] <issue> <outcome>` message with mode `queue`). Every GitHub link is a markdown link, never bare, and every time is in AEDT. Your last line is `Ready to settle: <issue> <outcome>`.

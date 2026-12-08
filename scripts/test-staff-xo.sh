@@ -233,6 +233,16 @@ for phrase in \
   expect_not_in "profiles/$tick.md" "$phrase"
 done
 
+# --- rebase-merge and branch+PR flow only (agents#38) ---------------------------------------
+for id in "$xo" "$tick"; do
+  for file in "profiles/$id.md" "generated/agents/$id.md" "generated/briefs/$id.md"; do
+    expect_in "$file" 'rebase-merge your own PRs under the standing authorization'
+    expect_not_in "$file" 'squash-merge'
+    expect_not_in "$file" 'trunk push'
+    expect_not_in "$file" '**A trunk repo**'
+  done
+done
+
 # --- the check runs this file ---------------------------------------------------------------
 expect_in scripts/check.sh 'test-staff-xo.sh'
 
