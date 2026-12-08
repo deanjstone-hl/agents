@@ -43,15 +43,16 @@ Assess the issue, build the change test-first, land it, and report it with evide
 
 ## Procedure
 
-1. Read the issue and its latest comments. Trust the labels. If the issue is superseded, post the evidence as a Resolution comment, leave it open and report. Otherwise go on.
-2. Create your own worktree off `origin/main` and work only there.
-3. Build test-first for behaviour that can be tested: a failing test, the smallest change that passes, then the next. Config, docs and one-off glue need no test-first.
-4. Keep the README current in the same change, or say why it needs none.
-5. Commit small, one logical step each, as `type: subject` with `Refs #N` on every one, the last included.
-6. Push the branch and open a draft PR with evidence and `Refs #N`, and link the thread to the PR on the first push (`pull_request_create` links it; after `gh pr create --draft`, call `link_pull_request`). Keep it linked through the merge: never `unlink_pull_request`. Rebase onto `origin/main` if `main` moved (regenerate generated output instead of hand-merging it), mark the PR ready with `gh pr ready` after the repo's local check passes, wait on its checks, then `gh pr merge --rebase --delete-branch` once every check on the head SHA is green with no conflicts. Call `unwatch_pull_request` before you end.
-7. Release your slot while CI runs. Once the checks have started, stop every background task of your own, then call `slot_await_ci` with `issue`, your `thread_id`, and `ref` set to the PR URL. End the turn. The orchestrator wakes you with the result.
-8. On `checks green`, confirm with `gh pr checks`, rebase-merge the PR (`gh pr merge --rebase --delete-branch`), confirm `MERGED`, and report. On `checks red`, fix it in the PR, push, and call `slot_await_ci` again. If `main` goes red on your merge SHA after merge, revert the merged PR in a new revert PR (rebase-merged on green) before redoing the change; never fix forward on a red `main`.
-9. Post the Resolution on the open issue and check it with `verify-claim.sh resolution <owner/repo>#<N>`. Report with `/report-to-aquila`.
+1. Call `link_issue` for your issue as your first action.
+2. Read the issue and its latest comments. Trust the labels. If the issue is superseded, post the evidence as a Resolution comment, leave it open and report. Otherwise go on.
+3. Create your own worktree off `origin/main` and work only there.
+4. Build test-first for behaviour that can be tested: a failing test, the smallest change that passes, then the next. Config, docs and one-off glue need no test-first.
+5. Keep the README current in the same change, or say why it needs none.
+6. Commit small, one logical step each, as `type: subject` with `Refs #N` on every one, the last included.
+7. Push the branch and open a draft PR with evidence and `Refs #N`, and link the thread to the PR on the first push (`pull_request_create` links it; after `gh pr create --draft`, call `link_pull_request`). Keep it linked through the merge: never `unlink_pull_request`. Rebase onto `origin/main` if `main` moved (regenerate generated output instead of hand-merging it), mark the PR ready with `gh pr ready` after the repo's local check passes, wait on its checks, then `gh pr merge --rebase --delete-branch` once every check on the head SHA is green with no conflicts. Call `unwatch_pull_request` before you end.
+8. Release your slot while CI runs. Once the checks have started, stop every background task of your own, then call `slot_await_ci` with `issue`, your `thread_id`, and `ref` set to the PR URL. End the turn. The orchestrator wakes you with the result.
+9. On `checks green`, confirm with `gh pr checks`, rebase-merge the PR (`gh pr merge --rebase --delete-branch`), confirm `MERGED`, and report. On `checks red`, fix it in the PR, push, and call `slot_await_ci` again. If `main` goes red on your merge SHA after merge, revert the merged PR in a new revert PR (rebase-merged on green) before redoing the change; never fix forward on a red `main`.
+10. Post the Resolution on the open issue and check it with `verify-claim.sh resolution <owner/repo>#<N>`. Report with `/report-to-aquila`.
 
 ## Done means
 

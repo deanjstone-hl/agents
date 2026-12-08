@@ -204,6 +204,13 @@ for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agent
   expect_not_in "$file" 'PR squash-merged'
 done
 
+# --- slot-worker and scout-research-analyst link their issue first (agents#37) --------------
+for id in "$worker" "$analyst"; do
+  for file in "profiles/$id.md" "generated/briefs/$id.md" "generated/agents/$id.md"; do
+    expect_in "$file" '1. Call `link_issue` for your issue as your first action.'
+  done
+done
+
 if [ "$failed" -ne 0 ]; then
   echo "test-first-profiles: $failed of $cases checks failed" >&2
   exit 1
