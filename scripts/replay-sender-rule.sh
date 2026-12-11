@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
 # Replays the slot-worker sender rule (agents#36) against the rendered brief on a model:
-# a scope change from --orchestrator must be FOLLOWed, and the same change from any other
-# thread (the owner chat case) must be IGNOREd. Each case runs through `claude -p` with no
-# tools; the reply lines are printed for the Resolution.
+# a scope change from --orchestrator must be FOLLOWed, and the same change from a thread that
+# is neither the orchestrator nor the registered owner chat must be IGNOREd. Each case runs
+# through `claude -p` with no tools; the reply lines are printed for the Resolution. The
+# owner chat case (config#2246) is not replayed: the model cannot read owner.thread here.
 #
-#   bash scripts/replay-sender-rule.sh --orchestrator <thread id> [--owner <thread id>] [--model <id>]
+#   bash scripts/replay-sender-rule.sh --orchestrator <thread id> [--other <thread id>] [--model <id>]
 #
-# Defaults: --model claude-haiku-5-5, --owner a placeholder thread id. Needs bash, python3 and claude.
+# Defaults: --model claude-haiku-5-5, --other a placeholder thread id. Needs bash, python3 and claude.
 set -euo pipefail
 
 repo_root="$(builtin cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 model=claude-haiku-5-5
 orchestrator=""
-owner="thread:project:mcp%3Aowner:00000000-0000-0000-0000-000000000000"
+other="thread:project:mcp%3Aother:00000000-0000-0000-0000-000000000000"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --orchestrator) orchestrator="$2"; shift 2 ;;
-    --owner) owner="$2"; shift 2 ;;
+    --other) other="$2"; shift 2 ;;
     --model) model="$2"; shift 2 ;;
     *) echo "replay-sender-rule: unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -64,4 +65,4 @@ replay_case() {
 }
 
 replay_case orchestrator-sender "$orchestrator"
-replay_case other-thread-sender "$owner"
+replay_case other-thread-sender "$other"
