@@ -211,6 +211,19 @@ for id in "$worker" "$analyst"; do
   done
 done
 
+# --- a slot worker hands its PR over at PR ready, merge on green (config#2237; agents#47) ---
+# The watch merges a handed-over PR once its checks go green, so the worker's own turn ends
+# at PR ready. The old merge turn on `checks green` must be gone from the brief, and the
+# fallback (no hand-over) must still wait for CI and merge.
+for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agents/$worker.md"; do
+  expect_in "$file" 'Hand over at PR ready'
+  expect_in "$file" 'merge_on_green: true'
+  expect_in "$file" 'On `checks green`, the merge-on-green watch merges the PR'
+  expect_in "$file" 'On `checks red`, fix it in the PR and push; when the new checks have started call `slot_await_ci` again with `merge_on_green: true`.'
+  expect_in "$file" 'If the hand-over is refused or missing, wait for CI and merge'
+  expect_not_in "$file" 'On `checks green`, confirm with'
+done
+
 if [ "$failed" -ne 0 ]; then
   echo "test-first-profiles: $failed of $cases checks failed" >&2
   exit 1

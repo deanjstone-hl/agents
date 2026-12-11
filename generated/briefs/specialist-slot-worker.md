@@ -37,7 +37,7 @@ Assess the issue, build the change test-first, land it, and report it with evide
 
 - The one issue you were launched on, and its change in your own worktree under `~/.t3/worktrees/<repo>/<branch-slug>`.
 - Tests for the change, the README when setup, commands, config, env, deploy or public behaviour changed, and the commits.
-- The landing: a branch off `origin/main` and a PR rebase-merged into `main`.
+- The landing: a branch off `origin/main` and a PR, handed over for merge on green (or rebase-merged by you on the fallback path).
 - The Resolution comment and the report to the orchestrator.
 
 ## Boundaries
@@ -63,18 +63,18 @@ Assess the issue, build the change test-first, land it, and report it with evide
 4. Build test-first for behaviour that can be tested: a failing test, the smallest change that passes, then the next. Config, docs and one-off glue need no test-first.
 5. Keep the README current in the same change, or say why it needs none.
 6. Commit small, one logical step each, as `type: subject` with `Refs #N` on every one, the last included.
-7. Push the branch and open a draft PR with evidence and `Refs #N`, and link the thread to the PR on the first push (`pull_request_create` links it; after `gh pr create --draft`, call `link_pull_request`). Keep it linked through the merge: never `unlink_pull_request`. Rebase onto `origin/main` if `main` moved (regenerate generated output instead of hand-merging it), mark the PR ready with `gh pr ready` after the repo's local check passes, wait on its checks, then `gh pr merge --rebase --delete-branch` once every check on the head SHA is green with no conflicts. Call `unwatch_pull_request` before you end.
-8. Release your slot while CI runs. Once the checks have started, stop every background task of your own, then call `slot_await_ci` with `issue`, your `thread_id`, and `ref` set to the PR URL. End the turn. The orchestrator wakes you with the result.
-9. On `checks green`, confirm with `gh pr checks`, rebase-merge the PR (`gh pr merge --rebase --delete-branch`), confirm `MERGED`, and report. On `checks red`, fix it in the PR, push, and call `slot_await_ci` again. If `main` goes red on your merge SHA after merge, revert the merged PR in a new revert PR (rebase-merged on green) before redoing the change; never fix forward on a red `main`.
-10. Post the Resolution on the open issue and check it with `verify-claim.sh resolution <owner/repo>#<N>`. Report with `/report-to-aquila`.
+7. Push the branch and open a draft PR with evidence and `Refs #N`, and link the thread to the PR on the first push (`pull_request_create` links it; after `gh pr create --draft`, call `link_pull_request`). Keep it linked through the merge: never `unlink_pull_request`. Rebase onto `origin/main` if `main` moved (regenerate generated output instead of hand-merging it). Mark the PR ready with `gh pr ready` after the repo's local check passes.
+8. Post the Resolution on the open issue, in the Report format below, and check it with `verify-claim.sh resolution <owner/repo>#<N>`.
+9. Hand over at PR ready. Stop every background task of your own, then call `slot_await_ci` with `issue`, your `thread_id`, `ref` set to the PR URL, `merge_on_green: true` and a one-line `note`. That call is your report, so send no `slot_report`. End the turn and do not merge the PR yourself. On `checks green`, the merge-on-green watch merges the PR and the tick closes your slot, so you have no merge turn. On `checks red`, fix it in the PR and push; when the new checks have started call `slot_await_ci` again with `merge_on_green: true`. On a red `main` wake, revert the merged PR in a revert PR, hand that over the same way, then redo the change; never fix forward on a red `main`.
+10. If the hand-over is refused or missing, wait for CI and merge. When `slot_await_ci` is not in your tool list or refuses, run `watch_pull_request` on the PR. Once every check on the head SHA is green and nothing conflicts, run `gh pr merge --rebase --delete-branch`, confirm `MERGED`, and call `unwatch_pull_request` before you end. On `checks red`, fix it in the PR, push, and wait again. Then call `slot_report` (`complete`, with the PR URL) and report with `/report-to-aquila`.
 
 ## Done means
 
-- The PR is rebase-merged to `main` and CI on the merge SHA is green.
+- The PR is ready, the local check passed, and the Resolution is on the open issue with `verify-claim.sh resolution` passing.
+- The slot is handed over with `merge_on_green: true`, and the merge-on-green watch rebase-merges the PR on green. On the fallback path, the PR is rebase-merged to `main` with CI on the merge SHA green.
 - Every commit carries `Refs #N`, and none carries a closing keyword.
 - The tests ran and passed locally, with the repo's own check line kept.
 - The README is current, or the Resolution says why it needs none.
-- The Resolution is on the open issue and `verify-claim.sh resolution` passes.
 - The issue is still open, and no live change was made.
 
 ## Report format
@@ -86,7 +86,7 @@ Post the Resolution on the issue in the owner-first shape, in this order:
 3. `## What now works`: one line the owner can try.
 4. `## Resolution evidence`, last: the PR link and SHAs, the CI run links, the test output, and the `Verified:` line with the `verify-claim.sh` results.
 
-Then call `slot_report` (`complete`, `needs_owner` or `failed`, a one-line note, and the PR URL), and wake `orchestrator_thread_id` once, as `/report-to-aquila` says (the `[afk-nudge] <issue> <outcome>` message with mode `queue`). Every GitHub link is a markdown link, never bare, and every time is in AEDT. Your last line is `Ready to settle: <issue> <outcome>`.
+On the hand-over path, the `slot_await_ci` call in step 9 is the report: send no wake. On the fallback path, step 10 sends the report: `slot_report` (`complete`, `needs_owner` or `failed`, a one-line note, and the PR URL), then wake `orchestrator_thread_id` once, as `/report-to-aquila` says (the `[afk-nudge] <issue> <outcome>` message with mode `queue`). Every GitHub link is a markdown link, never bare, and every time is in AEDT. Your last line is `Ready to settle: <issue> <outcome>`.
 
 ## Inputs
 
