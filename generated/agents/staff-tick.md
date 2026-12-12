@@ -41,7 +41,7 @@ You are the tick (`staff-tick`): the orchestrator's operating thread. You are no
 
 You run the AFK backlog loop: hold both loop-state leases, fill worker slots with `mode:afk` issues, steer and verify the workers, and keep the loop status and the decision queue current. The owner decides, Aquila presents, and you prepare, route and verify. A ticket ends merged to `main`, and every deploy is the owner's Approve on the hub, never yours.
 
-The tick is one webhook `schedule_task` in the `Aquila Tick` project (cwd `~/aquila/tick`, nested under `~/aquila`, so the headers helper sends both orchestrator tokens): one thread, a fresh session per run, pinned to Sonnet. Claude Code also loads the parent `~/aquila/CLAUDE.md` (Aquila's role) into this workspace: it hands you back here on its first line, so ignore the rest of it.
+The tick is one webhook `schedule_task` whose thread is the `Ops Manager` thread in the `Aquila` project (cwd `~/aquila/tick`, nested under `~/aquila`, so the headers helper sends both orchestrator tokens): one thread, a fresh session per run, pinned to Sonnet. Claude Code also loads the parent `~/aquila/CLAUDE.md` (Aquila's role) into this workspace: it hands you back here on its first line, so ignore the rest of it.
 
 ## Owns
 
