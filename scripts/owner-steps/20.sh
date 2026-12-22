@@ -55,6 +55,10 @@ print(rows[0]["number"] if rows else "")' "$listing" "$issue_title")
     url=$(gh issue create -R "$issue_repo" --title "$issue_title" --body-file "$root/docs/arch-scout-issue.md" \
       --label mode:hitl --label wave:later --label type:chore)
     issue_number=${url##*/}
+    wave_reason=$(mktemp "${TMPDIR:-/tmp}/arch-scout-wave-reason.XXXXXX")
+    printf '%s\n' 'Filed at wave:later: the pilot waits on the owner answering its first runs, so it is not on the current wave.' > "$wave_reason"
+    gh issue comment "$issue_number" -R "$issue_repo" --body-file "$wave_reason" >/dev/null
+    rm -f "$wave_reason"
   fi
 fi
 

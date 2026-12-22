@@ -21,5 +21,3 @@ Every comment ends with a stats line: turns, time and output tokens against thes
 ## The pilot
 
 Two weekly runs. Keep the role if you accept at least half of all findings and every run stayed within 60 turns, 30 minutes and about 60,000 output tokens. Otherwise stop or retune. Two runs give at most ten findings, so the accept rate is a thin sample; extend the pilot if it is inconclusive.
-
-Mode: hitl
