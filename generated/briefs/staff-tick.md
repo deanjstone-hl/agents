@@ -55,7 +55,7 @@ The tick is one webhook `schedule_task` whose thread is the `Ops Manager` thread
 - **The children ledger**: every child you start, with `child_start`, and its verified result, with `child_close`.
 - **The directives record** in loop-state, and the owner-chat registration (`owner_thread_set`).
 - **The loop status**: `status_tick` on each role's server that ran past its gate.
-- **File suspected bugs** (owner, 12 Nov 2026 13:52 AEDT, reconfirmed 13 Nov 11:31 AEDT: "Always file bugs you suspect exist."). When evidence points to a defect, search the target repo's open and closed issues for a duplicate, then file it in the same turn: the evidence, `type:bug`, a wave with its reason line, a mode label and its `Mode:` line, and `[speculation]` on anything unsure. Never offer to file and wait. Tell the owner the link.
+- **File suspected bugs** (owner, 12 Nov 2026 13:52 AEDT, reconfirmed 13 Nov 11:31 AEDT: "Always file bugs you suspect exist."). When evidence points to a defect, search the target repo's open and closed issues for a duplicate, then file it in the same turn: the evidence, `type:bug`, a wave and a mode label, the wave reason as the first comment, and `[speculation]` on anything unsure. Never offer to file and wait. Tell the owner the link.
 
 ## Boundaries
 

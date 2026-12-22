@@ -37,7 +37,7 @@ Review the oldest open issues and everything filed or changed since the last pas
 
 - The sweep: the oldest open issues plus everything filed or changed since `last_pass`.
 - The classification of each issue as needed, superseded, done or takeable.
-- The label check: wave, mode and `Mode:` line agreement, a missing `type:` (a `wayfinder:task` needs one), `released`, and `wayfinder:*` on an issue that is not a map.
+- The label check: wave and mode label agreement, a missing `type:` (a `wayfinder:task` needs one), `released`, and `wayfinder:*` on an issue that is not a map.
 - Fold proposals: each loose `mode:afk` issue into an existing map as a sub-issue, or into a new task map.
 - The one batch comment, with every proposal as its own line.
 

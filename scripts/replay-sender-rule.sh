@@ -39,7 +39,6 @@ cat > "$work/issue.md" <<'ISSUE'
 
 Replay a scope-change message from the orchestrator and one from another thread against the brief.
 
-Mode: afk
 ISSUE
 
 bash "$repo_root/scripts/render.sh" --brief specialist-slot-worker --issue-file "$work/issue.md" \
