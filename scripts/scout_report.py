@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The parts of one Architecture scout run that need parsing (agents#20).
+"""The parts of one Architecture scout run that need parsing (agents#20, agents#61).
 
-scripts/arch-scout-run.sh does the processes: it fetches the rolling issue, renders the brief,
-runs `claude -p` under its hard stops and posts the comment. This file does the reading and
-writing around them, so each can be tested without a model:
+scripts/arch-scout-run.sh does the processes: it fetches the rolling issue and the target repo's
+issues, renders the brief, runs `claude -p` under its hard stops, files one ticket per finding
+and posts the comment. This file does the reading and writing around them, so each can be
+tested without a model:
 
   agent --file F --field name|tools|disallowed|model|agents-json
         read a generated agent file (generated/agents/<id>.md); `agents-json` is the value of
@@ -16,12 +17,22 @@ writing around them, so each can be tested without a model:
         read a session transcript: print {"requests": N, "output_tokens": N}. A request is one
         assistant message id; the transcript repeats it once per content block, so the largest
         count per id is kept and the ids are summed
-  comment ...
-        build the comment for one run, print `status <name>` and `exit <n>`
+  repo-slug --url U
+        print owner/repo from a GitHub remote URL, or nothing
+  plan ...
+        read one run's reply and transcript, check each finding, drop the ones already tracked
+        (an open or closed issue in the target repo, or a finding an earlier comment reported)
+        and write plan.json. It writes the ticket title and body template of each new finding
+        and prints `status`, `exit`, `filing` (ok or blocked) and one `new <n>` line per ticket
+        to file.
+  render --plan F [--tickets F] [--refused] --out F
+        build the run's comment from plan.json and the tickets filed so far (a TSV of
+        `<n> filed <url>` or `<n> failed <reason>`)
 
-Statuses: ok, over-token (posted and flagged, exit 0), then max-turns, timeout, error, bad-shape
-and no-transcript (posted, exit 3). The owner's caps (agents#19): `--max-turns` and the timeout are
-hard stops; the output-token figure is a target that is read back and reported, never a stop.
+Statuses: ok, over-token (posted and flagged, exit 0), then max-turns, timeout, error, bad-shape,
+no-transcript and scan-refused (posted, exit 3). The owner's caps (agents#19): `--max-turns` and
+the timeout are hard stops; the output-token figure is a target that is read back and reported,
+never a stop. A finding is valid when it has all six fields of the profile's report format.
 Python 3 standard library only.
 """
 
@@ -31,17 +42,48 @@ import re
 import sys
 
 MARKER = re.compile(r"<!-- arch-scout-run: (\{.*?\}) -->")
-FINDING_HEADING = re.compile(r"^### F\d+\b", re.MULTILINE)
-YES_OR_NO = re.compile(r"yes or no:", re.IGNORECASE)
+FINDING_MARKER = re.compile(r"<!-- arch-scout-finding: (.+?) -->")
+FINDING_HEADING = re.compile(r"^### F\d+:\s*(.+?)\s*$", re.MULTILINE)
+FIELD_LINE = re.compile(r"^- \*\*(Where|Evidence|Why it matters|Goal|Measured by|Must not change):\*\*\s*(\S.*?)\s*$")
+FIELD_KEYS = {
+    "Where": "where",
+    "Evidence": "evidence",
+    "Why it matters": "why",
+    "Goal": "goal",
+    "Measured by": "measure",
+    "Must not change": "keep",
+}
+GITHUB_URL = re.compile(r"github\.com[:/]([A-Za-z0-9._-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
 NO_FINDINGS = "No findings this week."
 MAX_FINDINGS = 5
 PRIOR_COMMENTS = 6
 PRIOR_CHARS = 20000
+ISSUE_LIST_LIMIT = 1000
+RUN_LINK = "@@RUN_LINK@@"
+REFUSED_TEXT = (
+    "**Nothing was filed.** The public-text scan refused a ticket body, so this run's findings are not "
+    "posted here and no ticket was created. The run's stats are below."
+)
 
 
 def read_json(path):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def read_optional_json(path):
+    try:
+        return read_json(path)
+    except (OSError, ValueError):
+        return None
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return ""
 
 
 def scalar_value(raw):
@@ -144,14 +186,101 @@ def usage(args):
     print(json.dumps(transcript_usage(args.transcript)))
 
 
+def repo_slug(args):
+    match = GITHUB_URL.search((args.url or "").strip())
+    print(match.group(1) if match else "")
+
+
+def slugify(text):
+    """The key a finding is matched on: its title, lower case, letters and digits only."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
 def split_findings(reply):
-    """The finding blocks of a reply, from the first `### F<n>` heading on."""
-    starts = [m.start() for m in FINDING_HEADING.finditer(reply)]
-    blocks = []
-    for index, start in enumerate(starts):
-        stop = starts[index + 1] if index + 1 < len(starts) else len(reply)
-        blocks.append(reply[start:stop].rstrip())
-    return blocks
+    """Each `### F<n>:` block of the reply as its title and its six profile fields.
+
+    Only the profile's field lines are kept, so any other text a model wrote after a finding
+    (a stats line, a sign-off) never reaches a ticket or the comment.
+    """
+    matches = list(FINDING_HEADING.finditer(reply))
+    findings = []
+    for index, match in enumerate(matches):
+        stop = matches[index + 1].start() if index + 1 < len(matches) else len(reply)
+        fields = {}
+        for line in reply[match.end() : stop].splitlines():
+            field = FIELD_LINE.match(line.strip())
+            if field:
+                fields.setdefault(FIELD_KEYS[field.group(1)], field.group(2))
+        findings.append({"title": match.group(1), "fields": fields})
+    return findings
+
+
+def valid_findings(findings):
+    valid = []
+    dropped = 0
+    for finding in findings:
+        complete = bool(finding["title"].strip()) and all(finding["fields"].get(key) for key in FIELD_KEYS.values())
+        if complete:
+            valid.append(finding)
+        else:
+            dropped += 1
+    return valid, dropped
+
+
+def issue_index(issues):
+    """Existing issues by finding key: the title without its `type:` prefix, or the marker a ticket carries."""
+    index = {}
+    for issue in issues:
+        title = re.sub(r"^[a-z]+:\s*", "", issue.get("title") or "")
+        index.setdefault(slugify(title), issue)
+        marker = FINDING_MARKER.search(issue.get("body") or "")
+        if marker:
+            index.setdefault(marker.group(1), issue)
+    return index
+
+
+def ticket_title(finding):
+    return f"refactor: {finding['title']}"
+
+
+def ticket_body(finding):
+    fields = finding["fields"]
+    return "\n".join(
+        [
+            "## Goal",
+            "",
+            fields["goal"],
+            "",
+            "## How it is measured",
+            "",
+            fields["measure"],
+            "",
+            "## What must not change",
+            "",
+            fields["keep"],
+            "",
+            "## Evidence",
+            "",
+            f"- **Where:** {fields['where']}",
+            f"- **Evidence:** {fields['evidence']}",
+            f"- **Why it matters:** {fields['why']}",
+            "",
+            f"Filed by the Architecture scout from [its run comment]({RUN_LINK}). The scout is read-only: the owner schedules this ticket or closes it as not planned.",
+            "",
+            f"<!-- arch-scout-finding: {finding['slug']} -->",
+            "",
+        ]
+    )
+
+
+def stop_text(args, status):
+    if status == "timeout":
+        return f"**Stopped at the time cap ({cap_label(args.timeout)}).** No findings were taken from this run."
+    if status == "error":
+        return "**The run failed.** `claude` printed no readable result. No findings were taken from this run."
+    if status == "max-turns":
+        return f"**Stopped at the turn cap ({args.max_turns} turns).** No findings were taken from this run."
+    return ""
 
 
 def plural(count, word):
@@ -166,13 +295,8 @@ def cap_label(seconds):
     return f"{seconds // 60} min" if seconds >= 60 and seconds % 60 == 0 else f"{seconds} s"
 
 
-def comment(args):
-    result = None
-    if args.result:
-        try:
-            result = read_json(args.result)
-        except (OSError, ValueError):
-            result = None
+def plan(args):
+    result = read_optional_json(args.result) if args.result else None
     token_info = None
     if args.transcript:
         try:
@@ -190,34 +314,44 @@ def comment(args):
     if result and result.get("subtype") == "success" and not result.get("is_error"):
         reply = (result.get("result") or "").strip()
 
-    kept = []
-    dropped_no_question = 0
+    issues = read_optional_json(args.issues) if args.issues else None
+    listed = []
+    dropped_invalid = 0
     dropped_over_cap = 0
     no_findings = False
-    stopped = ""
-
     if args.hint == "timeout":
         status = "timeout"
-        stopped = f"**Stopped at the time cap ({cap_label(args.timeout)}).** No findings were taken from this run."
     elif result is None:
         status = "error"
-        stopped = "**The run failed.** `claude` printed no readable result. No findings were taken from this run."
     elif result.get("subtype") == "error_max_turns":
         status = "max-turns"
-        stopped = f"**Stopped at the turn cap ({args.max_turns} turns).** No findings were taken from this run."
     elif result.get("subtype") != "success" or result.get("is_error"):
         status = "error"
-        stopped = f"**The run failed** (`{result.get('subtype', 'unknown')}`). No findings were taken from this run."
     else:
-        blocks = split_findings(reply)
-        if blocks:
-            valid = [block for block in blocks if YES_OR_NO.search(block)]
-            dropped_no_question = len(blocks) - len(valid)
-            kept = valid[:MAX_FINDINGS]
-            dropped_over_cap = len(valid) - len(kept)
-        elif NO_FINDINGS in reply:
+        valid, dropped_invalid = valid_findings(split_findings(reply))
+        index = issue_index(issues or [])
+        settled = {slugify(title) for title in FINDING_HEADING.findall(read_text(args.prior))}
+        seen = set()
+        for finding in valid:
+            slug = slugify(finding["title"])
+            if slug in seen:
+                continue
+            seen.add(slug)
+            finding["slug"] = slug
+            if slug in index:
+                finding["state"] = "tracked"
+                finding["issue"] = index[slug]
+            elif slug in settled:
+                finding["state"] = "settled"
+            else:
+                finding["state"] = "new"
+            listed.append(finding)
+        if not listed and NO_FINDINGS in reply:
             no_findings = True
-        if kept or no_findings:
+        kept = listed[:MAX_FINDINGS]
+        dropped_over_cap = len(listed) - len(kept)
+        listed = kept
+        if listed or no_findings:
             if tokens is None:
                 status = "no-transcript"
             elif tokens > args.token_target:
@@ -227,39 +361,149 @@ def comment(args):
         else:
             status = "bad-shape"
 
-    renumbered = []
-    for number, block in enumerate(kept, 1):
-        renumbered.append(re.sub(r"^### F\d+", f"### F{number}", block, count=1))
+    filing_note = ""
+    needs_filing = any(finding["state"] == "new" for finding in listed)
+    if needs_filing and status == "no-transcript":
+        filing_note = "the run's caps are not confirmed, so its findings are not filed"
+    elif needs_filing and issues is None:
+        filing_note = "the target repo's issue list could not be read, so the duplicate check did not run"
+    elif needs_filing and len(issues) >= ISSUE_LIST_LIMIT:
+        filing_note = f"the target repo has {ISSUE_LIST_LIMIT} or more issues, the read limit, so the duplicate check cannot be complete"
+    filing = "blocked" if filing_note else "ok"
 
-    lines = [f"## Architecture scout, run {args.run} (week {args.week}, {args.when})", ""]
-    lines.append(f"Target: `{args.target_name}`")
+    for number, finding in enumerate(listed, 1):
+        finding["n"] = number
+        finding["number"] = finding["issue"]["number"] if finding["state"] == "tracked" else None
+        finding["url"] = finding["issue"]["url"] if finding["state"] == "tracked" else None
+        if finding["state"] == "new" and filing == "ok":
+            with open(f"{args.tickets_dir}/{number}.title", "w", encoding="utf-8") as handle:
+                handle.write(ticket_title(finding))
+            with open(f"{args.tickets_dir}/{number}.tpl", "w", encoding="utf-8") as handle:
+                handle.write(ticket_body(finding))
+
+    plan_doc = {
+        "status": status,
+        "stopped": stop_text(args, status),
+        "turns": turns,
+        "tokens": tokens,
+        "seconds": args.seconds,
+        "max_turns": args.max_turns,
+        "timeout": args.timeout,
+        "token_target": args.token_target,
+        "week": args.week,
+        "run": args.run,
+        "when": args.when,
+        "target_name": args.target_name,
+        "repo": args.file_repo.rsplit("/", 1)[-1],
+        "findings": [
+            {
+                "n": finding["n"],
+                "title": finding["title"],
+                "fields": finding["fields"],
+                "state": finding["state"],
+                "number": finding["number"],
+                "url": finding["url"],
+            }
+            for finding in listed
+        ],
+        "dropped_invalid": dropped_invalid,
+        "dropped_over_cap": dropped_over_cap,
+        "filing": filing,
+        "filing_note": filing_note,
+    }
+    with open(args.out, "w", encoding="utf-8") as handle:
+        json.dump(plan_doc, handle, indent=2)
+        handle.write("\n")
+    exit_code = 0 if status in ("ok", "over-token") else 3
+    print(f"status {status}")
+    print(f"exit {exit_code}")
+    print(f"filing {filing}")
+    for finding in plan_doc["findings"]:
+        if finding["state"] == "new" and filing == "ok":
+            print(f"new {finding['n']}")
+
+
+def read_tickets(path):
+    tickets = {}
+    if not path:
+        return tickets
+    for line in read_text(path).splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) == 3:
+            tickets[int(parts[0])] = (parts[1], parts[2])
+    return tickets
+
+
+def ticket_text(finding, plan_doc, tickets):
+    if finding["state"] == "tracked":
+        return f"- **Ticket:** already tracked as [{plan_doc['repo']}#{finding['number']}]({finding['url']})"
+    if finding["state"] == "settled":
+        return "- **Ticket:** not filed: an earlier run reported it"
+    if plan_doc["filing"] == "blocked":
+        return f"- **Ticket:** not filed: {plan_doc['filing_note']}"
+    ticket = tickets.get(finding["n"])
+    if ticket is None:
+        return "- **Ticket:** filing"
+    state, value = ticket
+    if state == "filed":
+        number = value.rstrip("/").rsplit("/", 1)[1]
+        return f"- **Ticket:** filed as [{plan_doc['repo']}#{number}]({value})"
+    return f"- **Ticket:** not filed: {value}"
+
+
+def finding_lines(finding, plan_doc, tickets):
+    fields = finding["fields"]
+    return [
+        f"### F{finding['n']}: {finding['title']}",
+        f"- **Where:** {fields['where']}",
+        f"- **Evidence:** {fields['evidence']}",
+        f"- **Why it matters:** {fields['why']}",
+        f"- **Goal:** {fields['goal']}",
+        f"- **Measured by:** {fields['measure']}",
+        f"- **Must not change:** {fields['keep']}",
+        ticket_text(finding, plan_doc, tickets),
+    ]
+
+
+def render(args):
+    plan_doc = read_json(args.plan)
+    tickets = read_tickets(args.tickets)
+    status = "scan-refused" if args.refused else plan_doc["status"]
+    lines = [f"## Architecture scout, run {plan_doc['run']} (week {plan_doc['week']}, {plan_doc['when']})", ""]
+    lines.append(f"Target: `{plan_doc['target_name']}`")
     lines.append("")
-    if stopped:
-        lines += [stopped, ""]
-    elif status == "bad-shape":
+    if args.refused:
+        lines += [REFUSED_TEXT, ""]
+    elif plan_doc["stopped"]:
+        lines += [plan_doc["stopped"], ""]
+    elif plan_doc["status"] == "bad-shape":
         lines += [
-            "**The reply had no valid findings.** It had neither a finding with a yes-or-no question nor the line "
+            "**The reply had no valid findings.** It had no finding with all six fields and not the line "
             f"`{NO_FINDINGS}`, so nothing was taken from it.",
             "",
         ]
-    elif renumbered:
-        lines += ["\n\n".join(renumbered), ""]
+    elif plan_doc["findings"]:
+        blocks = ["\n".join(finding_lines(finding, plan_doc, tickets)) for finding in plan_doc["findings"]]
+        lines += ["\n\n".join(blocks), ""]
     else:
         lines += [NO_FINDINGS, ""]
+
     notes = []
-    if dropped_over_cap:
-        notes.append(f"{plural(dropped_over_cap, 'finding')} dropped: over the cap of {MAX_FINDINGS}.")
-    if dropped_no_question:
-        notes.append(f"{plural(dropped_no_question, 'finding')} dropped: no yes-or-no question.")
-    if notes:
+    if plan_doc["dropped_over_cap"]:
+        notes.append(f"{plural(plan_doc['dropped_over_cap'], 'finding')} dropped: over the cap of {MAX_FINDINGS}.")
+    if plan_doc["dropped_invalid"]:
+        notes.append(f"{plural(plan_doc['dropped_invalid'], 'finding')} dropped: missing one of the six fields.")
+    if notes and not args.refused:
         lines += ["  \n".join(notes), ""]
 
+    tokens = plan_doc["tokens"]
     if tokens is None:
         token_text = "output tokens unavailable (no transcript found)"
     else:
-        token_text = f"output tokens {tokens:,} (target {args.token_target:,})"
-    turn_text = f"turns {turns if turns is not None else '?'} of {args.max_turns}"
-    time_text = f"time {clock(args.seconds)} of {clock(args.timeout)}"
+        token_text = f"output tokens {tokens:,} (target {plan_doc['token_target']:,})"
+    turns = plan_doc["turns"]
+    turn_text = f"turns {turns if turns is not None else '?'} of {plan_doc['max_turns']}"
+    time_text = f"time {clock(plan_doc['seconds'])} of {clock(plan_doc['timeout'])}"
     if status == "ok":
         verdict = "within caps"
     elif status == "over-token":
@@ -269,22 +513,18 @@ def comment(args):
     else:
         verdict = f"**{status}**"
     lines += ["---", f"Run stats: {turn_text} · {time_text} · {token_text} · {verdict}"]
-    if renumbered:
-        lines.append("Answer each finding with `F1 yes` or `F1 no` (one per line) in a reply.")
     marker = {
-        "week": args.week,
-        "run": args.run,
+        "week": plan_doc["week"],
+        "run": plan_doc["run"],
         "status": status,
         "turns": turns,
         "output_tokens": tokens,
-        "seconds": args.seconds,
-        "findings": len(renumbered),
+        "seconds": plan_doc["seconds"],
+        "findings": 0 if args.refused else len(plan_doc["findings"]),
     }
     lines += ["", f"<!-- arch-scout-run: {json.dumps(marker)} -->", ""]
     with open(args.out, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
-    print(f"status {status}")
-    print(f"exit {0 if status in ('ok', 'over-token') else 3}")
 
 
 def main():
@@ -307,20 +547,35 @@ def main():
     usage_parser.add_argument("--transcript", required=True)
     usage_parser.set_defaults(func=usage)
 
-    comment_parser = sub.add_parser("comment")
-    comment_parser.add_argument("--result", default="")
-    comment_parser.add_argument("--transcript", default="")
-    comment_parser.add_argument("--hint", default="", choices=["", "timeout"])
-    comment_parser.add_argument("--seconds", type=int, required=True)
-    comment_parser.add_argument("--max-turns", type=int, required=True)
-    comment_parser.add_argument("--timeout", type=int, required=True)
-    comment_parser.add_argument("--token-target", type=int, required=True)
-    comment_parser.add_argument("--week", required=True)
-    comment_parser.add_argument("--run", type=int, required=True)
-    comment_parser.add_argument("--when", required=True)
-    comment_parser.add_argument("--target-name", required=True)
-    comment_parser.add_argument("--out", required=True)
-    comment_parser.set_defaults(func=comment)
+    slug_parser = sub.add_parser("repo-slug")
+    slug_parser.add_argument("--url", default="")
+    slug_parser.set_defaults(func=repo_slug)
+
+    plan_parser = sub.add_parser("plan")
+    plan_parser.add_argument("--result", default="")
+    plan_parser.add_argument("--transcript", default="")
+    plan_parser.add_argument("--hint", default="", choices=["", "timeout"])
+    plan_parser.add_argument("--prior", default="")
+    plan_parser.add_argument("--issues", default="", help="the target repo's issues as JSON; empty when unreadable")
+    plan_parser.add_argument("--seconds", type=int, required=True)
+    plan_parser.add_argument("--max-turns", type=int, required=True)
+    plan_parser.add_argument("--timeout", type=int, required=True)
+    plan_parser.add_argument("--token-target", type=int, required=True)
+    plan_parser.add_argument("--week", required=True)
+    plan_parser.add_argument("--run", type=int, required=True)
+    plan_parser.add_argument("--when", required=True)
+    plan_parser.add_argument("--target-name", required=True)
+    plan_parser.add_argument("--file-repo", required=True)
+    plan_parser.add_argument("--tickets-dir", required=True)
+    plan_parser.add_argument("--out", required=True)
+    plan_parser.set_defaults(func=plan)
+
+    render_parser = sub.add_parser("render")
+    render_parser.add_argument("--plan", required=True)
+    render_parser.add_argument("--tickets", default="")
+    render_parser.add_argument("--refused", action="store_true")
+    render_parser.add_argument("--out", required=True)
+    render_parser.set_defaults(func=render)
 
     args = parser.parse_args()
     args.func(args)

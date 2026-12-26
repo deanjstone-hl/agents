@@ -9,7 +9,8 @@
 #
 # The timer runs scripts/arch-scout-run.sh from the deploy copy of this repo (AGENTS_CHECKOUT,
 # default ~/repos/agents) every Monday 07:00 Sydney time, with the owner's hard stops: 60 turns,
-# 30 minutes (agents#19). It stops itself after SCOUT_MAX_RUNS runs, 2 for the two-week pilot.
+# 30 minutes (agents#19). It runs every week with no run limit; the once-per-week guard in the
+# script stops a second run in the same week. Each finding is filed as its own ticket (agents#61).
 # SCOUT_TARGET names the repo the scout reads (default ~/repos/argus). Needs bash, gh and systemctl.
 set -euo pipefail
 
@@ -74,8 +75,6 @@ Environment=PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin
 Environment=SCOUT_MAX_TURNS=60
 Environment=SCOUT_TIMEOUT=1800
 Environment=SCOUT_TOKEN_TARGET=60000
-# Two runs is the two-week pilot. Raise it to extend the pilot.
-Environment=SCOUT_MAX_RUNS=2
 ExecStart=/usr/bin/env bash $checkout/scripts/arch-scout-run.sh --issue $issue_repo#$issue_number --target $target
 # The script's own 30 minute timeout fires first; this leaves room to post the comment.
 TimeoutStartSec=2100
