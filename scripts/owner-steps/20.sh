@@ -17,7 +17,7 @@ set -euo pipefail
 root=$(builtin cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 checkout=${AGENTS_CHECKOUT:-$HOME/repos/agents}
 target=${SCOUT_TARGET:-$HOME/repos/argus}
-issue_repo=deanjstone/agents
+issue_repo=deanjstone-hl/agents
 issue_title="Architecture scout: weekly findings (pilot)"
 unit_dir="$HOME/.config/systemd/user"
 mode=${1:-arm}

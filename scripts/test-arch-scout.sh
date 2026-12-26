@@ -578,7 +578,7 @@ expect has 'Persistent=true' "$out"
 expect has 'Environment=SCOUT_MAX_TURNS=60' "$out"
 expect has 'Environment=SCOUT_TIMEOUT=1800' "$out"
 expect lacks 'SCOUT_MAX_RUNS' "$out"
-expect has "arch-scout-run.sh --issue deanjstone/agents#" "$out"
+expect has "arch-scout-run.sh --issue deanjstone-hl/agents#" "$out"
 expect has "--target $case_dir/target" "$out"
 expect has "Environment=PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin" "$out"
 expect has 'TimeoutStartSec=2100' "$out"
@@ -592,8 +592,8 @@ out=$(arm_env 2>&1) || rc=$?
 expect test "$rc" -eq 0
 expect test -s "$HOME/.config/systemd/user/arch-scout.service"
 expect test -s "$HOME/.config/systemd/user/arch-scout.timer"
-expect grep -qF -- 'arch-scout-run.sh --issue deanjstone/agents#88' "$HOME/.config/systemd/user/arch-scout.service"
-expect grep -qE 'issue create .*-R deanjstone/agents' "$FAKE_LOG/gh.calls"
+expect grep -qF -- 'arch-scout-run.sh --issue deanjstone-hl/agents#88' "$HOME/.config/systemd/user/arch-scout.service"
+expect grep -qE 'issue create .*-R deanjstone-hl/agents' "$FAKE_LOG/gh.calls"
 expect grep -qF -- '--label mode:hitl' "$FAKE_LOG/gh.calls"
 expect grep -qF -- '--label wave:later' "$FAKE_LOG/gh.calls"
 expect grep -qF -- '--label type:chore' "$FAKE_LOG/gh.calls"
@@ -611,8 +611,10 @@ echo '[{"number":55,"title":"Architecture scout: weekly findings (pilot)"}]' >"$
 rc=0
 out=$(arm_env 2>&1) || rc=$?
 expect test "$rc" -eq 0
-expect grep -qF -- 'arch-scout-run.sh --issue deanjstone/agents#55' "$HOME/.config/systemd/user/arch-scout.service"
+expect grep -qF -- 'arch-scout-run.sh --issue deanjstone-hl/agents#55' "$HOME/.config/systemd/user/arch-scout.service"
 expect test ! -e "$FAKE_LOG/created-body.md"
+# issue search does not follow a repo rename, so the lookup must use the current owner
+expect grep -qE -- 'issue list -R deanjstone-hl/agents ' "$FAKE_LOG/gh.calls"
 
 # disarm removes the units and stops the timer
 rc=0
