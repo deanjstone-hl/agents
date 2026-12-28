@@ -33,6 +33,7 @@ Authored from the charter text inventoried in [agents/6](https://github.com/dean
 | [`scout-research-analyst`](profiles/scout-research-analyst.md) | S-2 | scout | Weighs the collector's findings and reports what they support. `Read`, `Grep`, `Glob` only |
 | [`specialist-hygiene`](profiles/specialist-hygiene.md) | S-1 | specialist | Sweeps the backlog twice a week and posts one batch of proposals. Read-only on code; needs `Bash` for `gh`. Model `sonnet` |
 | [`specialist-slot-worker`](profiles/specialist-slot-worker.md) | S-3 | specialist | Takes one issue end to end and lands it. The only one of the four that writes |
+| [`specialist-hygiene-apply`](profiles/specialist-hygiene-apply.md) | S-1 | specialist | Applies only the hygiene lines the owner approved, reads each change back from GitHub, and posts a `Pass N applied` table. Never closes the pass issue. Model `sonnet` |
 
 Each carries Mission, Owns, Boundaries, Procedure, Done means and Report format, and renders to `generated/agents/<id>.md` and `generated/briefs/<id>.md`. The hygiene profile had no Done means in the charter; its own is new text. The slot worker uses the branch, PR and rebase-merge flow: at PR ready it hands its PR over for merge on green, and only the fallback path (no hand-over) waits for CI and merges itself. It still accepts the legacy `repo_flow` input until callers drop it. The charter's repo-engineering rules (release pattern, capture-file names) are not worker text and stay in argus-config.
 

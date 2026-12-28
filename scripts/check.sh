@@ -30,21 +30,21 @@ if [ "${HEAVY_LOCK_HELD:-}" != 1 ]; then
   exec bash "$PWD/scripts/heavy-lock.sh" bash "$PWD/scripts/check.sh" "$@"
 fi
 
-echo "check: step 1/13 script syntax" >&2
+echo "check: step 1/14 script syntax" >&2
 for script in scripts/*.sh scripts/owner-steps/*.sh; do
   bash -n "$script" || {
-    echo "check: FAIL at step 1/13 (bash -n $script)" >&2
+    echo "check: FAIL at step 1/14 (bash -n $script)" >&2
     exit 1
   }
 done
 for script in scripts/*.py; do
   python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' "$script" || {
-    echo "check: FAIL at step 1/13 (python syntax $script)" >&2
+    echo "check: FAIL at step 1/14 (python syntax $script)" >&2
     exit 1
   }
 done
 
-echo "check: step 2/13 markdown" >&2
+echo "check: step 2/14 markdown" >&2
 git ls-files -z -- '*.md' | python3 -I -c '
 import os
 import re
@@ -109,77 +109,83 @@ if errors:
     sys.exit(1)
 print(f"markdown: {len(files)} file(s) ok", file=sys.stderr)
 ' || {
-  echo "check: FAIL at step 2/13 (markdown)" >&2
+  echo "check: FAIL at step 2/14 (markdown)" >&2
   exit 1
 }
 
-echo "check: step 3/13 profiles against the schema" >&2
+echo "check: step 3/14 profiles against the schema" >&2
 bash scripts/check-profiles.sh || {
-  echo "check: FAIL at step 3/13 (profiles)" >&2
+  echo "check: FAIL at step 3/14 (profiles)" >&2
   exit 1
 }
 
-echo "check: step 4/13 profile check tests" >&2
+echo "check: step 4/14 profile check tests" >&2
 bash scripts/test-check-profiles.sh || {
-  echo "check: FAIL at step 4/13 (profile check tests)" >&2
+  echo "check: FAIL at step 4/14 (profile check tests)" >&2
   exit 1
 }
 
-echo "check: step 5/13 render tests" >&2
+echo "check: step 5/14 render tests" >&2
 bash scripts/test-render.sh || {
-  echo "check: FAIL at step 5/13 (render tests)" >&2
+  echo "check: FAIL at step 5/14 (render tests)" >&2
   exit 1
 }
 
-echo "check: step 6/13 generated output is current" >&2
+echo "check: step 6/14 generated output is current" >&2
 bash scripts/render.sh --check || {
-  echo "check: FAIL at step 6/13 (generated output; run bash scripts/render.sh and commit generated/)" >&2
+  echo "check: FAIL at step 6/14 (generated output; run bash scripts/render.sh and commit generated/)" >&2
   exit 1
 }
 
-echo "check: step 7/13 heavy lock wiring" >&2
+echo "check: step 7/14 heavy lock wiring" >&2
 bash scripts/check-heavy-lock.sh || {
-  echo "check: FAIL at step 7/13 (heavy lock wiring)" >&2
+  echo "check: FAIL at step 7/14 (heavy lock wiring)" >&2
   exit 1
 }
 
-echo "check: step 8/13 first profiles" >&2
+echo "check: step 8/14 first profiles" >&2
 bash scripts/test-first-profiles.sh || {
-  echo "check: FAIL at step 8/13 (first profiles)" >&2
+  echo "check: FAIL at step 8/14 (first profiles)" >&2
   exit 1
 }
 
-echo "check: step 9/13 unit files" >&2
+echo "check: step 9/14 unit files" >&2
 bash scripts/check-units.sh || {
-  echo "check: FAIL at step 9/13 (unit files)" >&2
+  echo "check: FAIL at step 9/14 (unit files)" >&2
   exit 1
 }
 
-echo "check: step 10/13 fire team tests" >&2
+echo "check: step 10/14 fire team tests" >&2
 bash scripts/test-fire-team.sh || {
-  echo "check: FAIL at step 10/13 (fire team tests)" >&2
+  echo "check: FAIL at step 10/14 (fire team tests)" >&2
   exit 1
 }
 
-echo "check: step 11/13 staff-xo and the shared working rules" >&2
+echo "check: step 11/14 staff-xo and the shared working rules" >&2
 bash scripts/test-staff-xo.sh || {
-  echo "check: FAIL at step 11/13 (staff-xo)" >&2
+  echo "check: FAIL at step 11/14 (staff-xo)" >&2
   exit 1
 }
 
-echo "check: step 12/13 Learned-line proposals" >&2
+echo "check: step 12/14 Learned-line proposals" >&2
 bash scripts/test-learned.sh || {
-  echo "check: FAIL at step 12/13 (Learned-line proposal tests)" >&2
+  echo "check: FAIL at step 12/14 (Learned-line proposal tests)" >&2
   exit 1
 }
 bash scripts/check-learned.sh || {
-  echo "check: FAIL at step 12/13 (Learned-line proposal check)" >&2
+  echo "check: FAIL at step 12/14 (Learned-line proposal check)" >&2
   exit 1
 }
 
-echo "check: step 13/13 Architecture scout" >&2
+echo "check: step 13/14 Architecture scout" >&2
 bash scripts/test-arch-scout.sh || {
-  echo "check: FAIL at step 13/13 (Architecture scout tests)" >&2
+  echo "check: FAIL at step 13/14 (Architecture scout tests)" >&2
+  exit 1
+}
+
+echo "check: step 14/14 hygiene-apply profile" >&2
+bash scripts/test-hygiene-apply.sh || {
+  echo "check: FAIL at step 14/14 (hygiene-apply profile tests)" >&2
   exit 1
 }
 
