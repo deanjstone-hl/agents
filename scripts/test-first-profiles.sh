@@ -237,6 +237,19 @@ for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agent
   expect_not_in "$file" 'On `checks green`, confirm with'
 done
 
+# --- a slot worker reviews its diff before it hands over (agents#43) ----------------------
+# Size-matched: the review level follows the changed-line count, and the worker fixes or
+# reports what the review finds before the PR goes to the merge-on-green watch. A worker on a
+# non-Claude provider runs the review on a Claude model, since `/code-review` is Claude-only.
+for file in "profiles/$worker.md" "generated/briefs/$worker.md" "generated/agents/$worker.md"; do
+  expect_in "$file" '/code-review low'
+  expect_in "$file" '/code-review medium'
+  expect_in "$file" '/code-review high'
+  expect_in "$file" 'git diff --shortstat origin/main...HEAD'
+  expect_in "$file" 'fix what it finds or report it'
+  expect_in "$file" 'Gemini'
+done
+
 if [ "$failed" -ne 0 ]; then
   echo "test-first-profiles: $failed of $cases checks failed" >&2
   exit 1
